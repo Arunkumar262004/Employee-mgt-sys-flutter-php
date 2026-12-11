@@ -1,0 +1,47 @@
+# Render Blueprint: deploys both apps from this repository.
+# Render dashboard -> New -> Blueprint -> pick this repo. Each service has its own root folder.
+#
+# Secrets (sync: false) are NOT stored here; Render asks for them when you create the Blueprint.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Laravel API: root folder `backend/`, built from backend/Dockerfile
+  # ---------------------------------------------------------------------------
+  - type: web
+    name: zylu-employee-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /up
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: LOG_CHANNEL
+        value: stderr            # logs appear in the Render dashboard
+      - key: SESSION_DRIVER
+        value: file
+      - key: CACHE_STORE
+        value: file
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: APP_KEY             # run locally: php artisan key:generate --show
+        sync: false
+      - key: DB_URL              # Neon DIRECT connection string (no "-pooler"), sslmode=require
+        sync: false
+
+  # ---------------------------------------------------------------------------
+  # Flutter web app: root folder `frontend/`, published from frontend/build/web
+  # ---------------------------------------------------------------------------
+  - type: web
+    name: zylu-employee-app
+    runtime: static
+    rootDir: frontend
+    buildCommand: bash scripts/render_build.sh
+    staticPublishPath: build/web
+    envVars:
+      - key: API_BASE_URL        # the API's public URL + /api, e.g. https://zylu-employee-api.onrender.com/api
+        sync: false

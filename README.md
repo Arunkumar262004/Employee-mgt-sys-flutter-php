@@ -137,6 +137,54 @@ Useful frontend commands:
 | Port 8000 already in use | Another server is already running, so stop it. Or use `--port=8001` and set `API_BASE_URL` to that port. |
 
 
+## Deploy to Render
+
+The repo deploys as **two Render services**. Each one uses a different **root directory**:
+
+| Service | Render type | Root directory | Build | Start / publish |
+|---|---|---|---|---|
+| `zylu-employee-api` (Laravel) | Web Service, runtime **Docker** | `backend` | `backend/Dockerfile` | Apache on `$PORT`. On start it runs `migrate` and `db:seed` (seeds only an empty table). Health check: `/up` |
+| `zylu-employee-app` (Flutter) | **Static Site** | `frontend` | `bash scripts/render_build.sh` (installs Flutter 3.47.7, runs `flutter build web`) | Publish directory: `build/web` |
+
+Both services are defined in [`render.yaml`](render.yaml) (a Render "Blueprint").
+
+### Option A: Blueprint (one step)
+
+1. Push the repo to GitHub.
+2. In Render, go to **New → Blueprint**, pick the repository, and Render reads `render.yaml`.
+3. Render asks for the secret values:
+
+   | Variable | Service | Value |
+   |---|---|---|
+   | `APP_KEY` | API | Run `php artisan key:generate --show` locally and paste the output (`base64:...`). |
+   | `DB_URL` | API | Your PostgreSQL connection string, e.g. Neon's **direct** host (no `-pooler`) with `?sslmode=require`. |
+   | `API_BASE_URL` | App | The API's public URL + `/api`, e.g. `https://zylu-employee-api.onrender.com/api`. |
+
+4. Deploy. The API comes up first, with its tables created and demo data loaded. Then open the static site's URL.
+
+The API URL only exists after the first deploy, so on the first run `API_BASE_URL` may need a guess. If the name you chose is
+taken, Render adds a suffix to the URL. In that case set `API_BASE_URL` to the real URL, then use **Manual Deploy → Clear build cache & deploy** on the static site.
+The value is baked into the app at build time, so changing it always needs a rebuild.
+
+### Option B: create the two services by hand
+
+**Backend:** New → **Web Service** → your repo
+- Root Directory: `backend`
+- Runtime / Language: **Docker** (Render finds `backend/Dockerfile`)
+- Health Check Path: `/up`
+- Environment: `APP_KEY`, `DB_URL`, `DB_CONNECTION=pgsql`, `APP_ENV=production`, `APP_DEBUG=false`, `LOG_CHANNEL=stderr`
+
+**Frontend:** New → **Static Site** → your repo
+- Root Directory: `frontend`
+- Build Command: `bash scripts/render_build.sh`
+- Publish Directory: `build/web`
+- Environment: `API_BASE_URL=https://<your-api>.onrender.com/api`
+
+Notes:
+- **CORS** is already open for `api/*`, so the static site can call the API on its own domain.
+- **Free plan:** the API sleeps when idle, so the first request after a pause can take about 30–60 s. The app shows a "took too long" message with **Retry**.
+- **Database:** Render's file system is temporary, so use PostgreSQL (Neon or Render Postgres), not SQLite, in production.
+
 ## Using the app
 
 - **List:** all employees. Green rows with a "5+ yrs" badge are active employees with more than 5 years of service.

@@ -1,0 +1,4 @@
+# Shell scripts run inside Linux containers / Render builds: always LF line endings,
+# otherwise they fail with "/bin/sh^M: bad interpreter".
+*.sh text eol=lf
+Dockerfile text eol=lf
