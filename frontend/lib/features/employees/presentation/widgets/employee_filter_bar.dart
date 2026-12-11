@@ -8,6 +8,10 @@ import '../employee_providers.dart';
 
 /// Search box + filter chips (SPEC R-32, R-33). Lives outside the results area,
 /// so it keeps focus and its text while results reload (SPEC R-34).
+///
+/// The bar holds no filter state of its own. It reads `employeeFilterProvider`
+/// and calls its notifier, and `employeesProvider` re-queries the API whenever
+/// the filter changes. The only local state is the text box and its debounce timer.
 class EmployeeFilterBar extends ConsumerStatefulWidget {
   const EmployeeFilterBar({super.key});
 
@@ -19,7 +23,10 @@ class EmployeeFilterBar extends ConsumerStatefulWidget {
 }
 
 class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
+  /// Text currently in the search box (may be ahead of the applied filter while typing).
   late final TextEditingController _search;
+
+  /// Pending "apply search" call; restarted on every keystroke.
   Timer? _debounce;
 
   @override
@@ -37,6 +44,8 @@ class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
     super.dispose();
   }
 
+  /// Debounce: typing "arj" quickly sends one request for "arj", not three
+  /// requests for "a", "ar" and "arj".
   void _onSearchChanged(String text) {
     setState(() {}); // show / hide the clear button
     _debounce?.cancel();
@@ -45,6 +54,7 @@ class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
     });
   }
 
+  /// The × button: clears the box and applies immediately (no debounce).
   void _clearSearch() {
     _debounce?.cancel();
     _search.clear();
@@ -52,6 +62,8 @@ class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
     ref.read(employeeFilterProvider.notifier).setSearch('');
   }
 
+  /// Bottom sheet listing "All departments" + every department, with a check
+  /// mark on the [current] choice.
   Future<void> _pickDepartment(
     List<String> departments,
     String? current,
@@ -132,6 +144,7 @@ class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
               spacing: 6,
               runSpacing: 4,
               children: [
+                // Status: single choice (All / Active / Inactive).
                 for (final status in StatusFilter.values)
                   ChoiceChip(
                     key: ValueKey('status-${status.name}'),
@@ -139,6 +152,7 @@ class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
                     selected: filter.status == status,
                     onSelected: (_) => notifier.setStatus(status),
                   ),
+                // On/off: only green (long-serving active) employees.
                 FilterChip(
                   key: const ValueKey('highlighted-chip'),
                   avatar: const Icon(Icons.workspace_premium, size: 18),
@@ -146,6 +160,8 @@ class _EmployeeFilterBarState extends ConsumerState<EmployeeFilterBar> {
                   selected: filter.highlightedOnly,
                   onSelected: (_) => notifier.toggleHighlightedOnly(),
                 ),
+                // Shows the chosen department; tapping opens the picker.
+                // Disabled until the first page has loaded the list of departments.
                 FilterChip(
                   key: const ValueKey('department-chip'),
                   label: Row(

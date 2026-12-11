@@ -6,61 +6,138 @@ have completed **more than 5 years** are **highlighted in green**.
 | Folder | What |
 |---|---|
 | [`SPEC.md`](SPEC.md) | The specification: rules, API contract, UI behaviour and acceptance criteria. Written first; the code follows it. |
-| [`backend/`](backend) | Laravel 12 REST API (full CRUD), **PostgreSQL** (Neon cloud) or **MySQL 8** |
+| [`backend/`](backend) | Laravel 12 REST API (full CRUD, search/filters). **SQLite** by default (no setup); **PostgreSQL** (e.g. Neon) or **MySQL 8** through `.env` |
 | [`frontend/`](frontend) | Flutter app (Android, Web, Windows) |
 
-## Prerequisites
+## How to run
 
-- PHP 8.2+ with the `pdo_pgsql` (or `pdo_mysql`), `mbstring`, `openssl`, `fileinfo` and `curl` extensions.
-  The tests use SQLite in memory, so they also need `pdo_sqlite`.
-- Composer 2
-- A database: PostgreSQL (for example, a free [Neon](https://neon.tech) project) or MySQL 8
-- Flutter 3.x (Dart 3)
+You need **two terminals**: one for the backend (the API) and one for the Flutter app.
+Start the backend first, because the app loads its data from it.
 
-## 1. Run the backend
+### Step 0: Prerequisites
+
+| Tool | Version | Check with |
+|---|---|---|
+| PHP | 8.2 or newer, with the `pdo_sqlite`, `sqlite3`, `mbstring`, `openssl`, `fileinfo`, `curl` extensions (plus `pdo_pgsql` or `pdo_mysql` if you use PostgreSQL or MySQL) | `php -v` and `php -m` |
+| Composer | 2.x | `composer -V` |
+| Flutter | 3.x (Dart 3) | `flutter --version` |
+| Git | any | `git --version` |
+
+You don't need a database server. The backend uses **SQLite** by default, which is just a file.
+
+```bash
+git clone https://github.com/Arunkumar262004/Employee-mgt-sys-flutter-php.git
+cd Employee-mgt-sys-flutter-php
+```
+
+### Step 1: Run the backend (Laravel API)
+
+In **terminal 1**:
 
 ```bash
 cd backend
+
+# 1. Install PHP dependencies
 composer install
-cp .env.example .env          # Windows: copy .env.example .env
-#   -> edit .env, then pick ONE:
-#      PostgreSQL/Neon: DB_CONNECTION=pgsql and DB_URL="postgresql://USER:PASSWORD@HOST/DB?sslmode=require"
-#                       (use Neon's direct host, not the "-pooler" one)
-#      MySQL:           DB_CONNECTION=mysql plus DB_USERNAME / DB_PASSWORD
-composer run setup            # generates the app key, migrates, seeds demo data
+
+# 2. Create your local config from the template
+cp .env.example .env            # Windows (cmd / PowerShell): copy .env.example .env
+
+# 3. Generate the app key, create the database and table, load 15 demo employees
+composer run setup
+
+# 4. Start the API on port 8000
 php artisan serve --host=0.0.0.0 --port=8000
 ```
 
-Then open <http://127.0.0.1:8000/api/employees>. It returns 15 demo employees, 6 of them highlighted.
+**Check it works:** open <http://127.0.0.1:8000/api/employees> in a browser.
+You should see JSON with 15 employees, and `"long_serving_active": 6` in `meta`.
+Leave this terminal running.
 
-- `composer run setup` is safe to run again. It never wipes data, and it seeds demo data only into an empty table.
-- To start over with fresh demo data: `php artisan migrate:fresh --seed`.
-- **Windows shortcut:** `powershell -ExecutionPolicy Bypass -File .\start-backend.ps1` runs setup and the tests, then the server.
-  It also installs portable PHP 8.3 if PHP is missing.
-- No MySQL? Set `DB_CONNECTION=sqlite` in `.env` (see the comment there).
+<details>
+<summary><b>Use PostgreSQL (e.g. Neon) or MySQL instead of SQLite</b></summary>
 
-**Run the backend tests:** `php artisan test` (42 tests). They always use in-memory SQLite and never touch your real database.
-`phpunit.xml` forces this, and the test base class refuses to run otherwise.
+Edit `backend/.env` **before** step 3. Comment out `DB_CONNECTION=sqlite`, then uncomment and fill in one option:
 
-## 2. Run the Flutter app
+```ini
+# PostgreSQL / Neon. Use the DIRECT host (no "-pooler" in the name)
+DB_CONNECTION=pgsql
+DB_URL="postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require"
+
+# or MySQL 8. The database is created automatically if it is missing
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=zylu_employees
+DB_USERNAME=root
+DB_PASSWORD=your-password
+```
+
+Then run `composer run setup` and `php artisan serve --host=0.0.0.0 --port=8000` as above.
+</details>
+
+Useful backend commands:
+
+| Command | What it does |
+|---|---|
+| `php artisan test` | Runs the 42 backend tests. They always use in-memory SQLite and never touch your database. |
+| `composer run setup` | Safe to run again: it never deletes data, and it adds demo data only if the table is empty. |
+| `php artisan migrate:fresh --seed` | **Deletes all employees** and reloads the demo data. |
+| `powershell -ExecutionPolicy Bypass -File .\start-backend.ps1` | Windows shortcut. It installs portable PHP 8.3 if missing, then runs setup and the tests, then starts the server. |
+
+### Step 2: Run the frontend (Flutter app)
+
+In **terminal 2**, from the repository root:
 
 ```bash
 cd frontend
+
+# 1. Install Dart/Flutter packages
 flutter pub get
-flutter run -d chrome                                                    # web / desktop: uses http://127.0.0.1:8000/api
-flutter run -d <android-id> --dart-define=API_BASE_URL=http://10.0.2.2:8000/api       # Android emulator
-flutter run -d <phone-id>   --dart-define=API_BASE_URL=http://<PC-LAN-IP>:8000/api    # real phone on the same Wi-Fi
+
+# 2. See which devices are available
+flutter devices
 ```
 
-**Easiest for a real phone: USB.** Connect the phone with USB debugging on and run `adb reverse tcp:8000 tcp:8000`.
-Then `flutter run` with no `--dart-define`. The phone's `127.0.0.1:8000` is tunnelled to the PC, so Wi-Fi and firewall don't matter.
+Then run on **one** of these:
 
-Over Wi-Fi instead, the backend must be started with `--host=0.0.0.0`, and the phone must be on the same Wi-Fi as the PC.
-If the phone can't connect, allow port 8000 through the PC firewall.
+| Where | Command | Notes |
+|---|---|---|
+| **Chrome** (simplest) | `flutter run -d chrome` | Calls the API at `http://127.0.0.1:8000/api`. |
+| **Windows desktop** | `flutter run -d windows` | Needs Visual Studio with the "Desktop development with C++" workload. |
+| **Android emulator** | `flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000/api` | `10.0.2.2` is how the emulator reaches your PC. Use your emulator's id from `flutter devices`. |
+| **Android phone, USB** (recommended for phones) | `adb reverse tcp:8000 tcp:8000` then `flutter run -d <phone-id>` | Turn on USB debugging on the phone. `adb reverse` sends the phone's port 8000 to your PC, so Wi-Fi and firewall don't matter. Run `adb reverse` again after reconnecting the cable. |
+| **Android phone, Wi-Fi** | `flutter run -d <phone-id> --dart-define=API_BASE_URL=http://<your-PC-IP>:8000/api` | The phone must be on the **same Wi-Fi** as the PC (not mobile data). Find your PC's IP with `ipconfig` (Windows) or `ip addr` (Linux/macOS), and allow port 8000 through the firewall. |
 
-**Run the Flutter tests:** `flutter test` (32 tests) · **Lint:** `flutter analyze`
+To build an installable Android APK:
 
-### Using the app
+```bash
+flutter build apk --release                    # add --dart-define=API_BASE_URL=... if needed (see table above)
+# output: frontend/build/app/outputs/flutter-apk/app-release.apk
+flutter install -d <phone-id> --release        # or copy the APK to the phone
+```
+
+Useful frontend commands:
+
+| Command | What it does |
+|---|---|
+| `flutter test` | Runs the 32 Flutter tests (no backend needed; they use a fake repository). |
+| `flutter analyze` | Static analysis / lint. |
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `'php' is not recognized` | PHP is not installed or not on your PATH. Install PHP 8.2+ (or use `start-backend.ps1` on Windows) and open a **new** terminal. |
+| `could not find driver` | Turn on the PHP extension for your database in `php.ini`: `pdo_sqlite`, `pdo_pgsql` or `pdo_mysql`. |
+| App shows **"Could not reach the server…"** or **"took too long to respond"** | The backend isn't running, or the device can't reach it. Check that terminal 1 is running and that the API URL matches your device (table in step 2). Phones: use USB plus `adb reverse`, or make sure the phone is on the same Wi-Fi, not mobile data. |
+| App shows **"HTTP 500"** | Look at the error in the backend terminal or in `backend/storage/logs/laravel.log`. It's usually a wrong database login in `.env`. |
+| `Access denied for user` (MySQL) | Fix `DB_USERNAME` / `DB_PASSWORD` in `backend/.env`. |
+| Neon migration fails with `current transaction is aborted` | Use Neon's **direct** host in `DB_URL`, not the `-pooler` one. |
+| Port 8000 already in use | Another server is already running, so stop it. Or use `--port=8001` and set `API_BASE_URL` to that port. |
+
+
+## Using the app
 
 - **List:** all employees. Green rows with a "5+ yrs" badge are active employees with more than 5 years of service.
 - **Search:** type in the search box to match name, email, designation or department. Results update shortly after you stop typing.

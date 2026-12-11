@@ -5,7 +5,11 @@ import '../domain/employee_page.dart';
 
 /// Translation between the API's JSON (SPEC §5) and domain objects.
 /// This is the only place that knows the wire format.
+///
+/// The casts (`as int`, `as String`, ...) throw on a wrong shape. The repository
+/// turns that into a readable MalformedResponseException.
 abstract final class EmployeeJson {
+  /// One employee object: `{ "id": 1, "name": ..., "joining_date": "2017-04-03", ... }`.
   static Employee employee(Map<String, dynamic> json) => Employee(
     id: json['id'] as int,
     name: json['name'] as String,
@@ -18,10 +22,13 @@ abstract final class EmployeeJson {
     isLongServingActive: json['is_long_serving_active'] as bool,
   );
 
+  /// The list response: `{ "data": [ ...employees ], "meta": { counts, departments } }`.
   static EmployeePage page(Map<String, dynamic> json) {
     final employees = (json['data'] as List<dynamic>)
         .map((e) => employee(e as Map<String, dynamic>))
         .toList(growable: false);
+    // Each meta field has a fallback, so an older backend without some
+    // fields (e.g. before v1.3 had no `matched`) still works.
     final meta = json['meta'] as Map<String, dynamic>? ?? const {};
 
     return EmployeePage(
@@ -38,6 +45,7 @@ abstract final class EmployeeJson {
     );
   }
 
+  /// Request body for POST / PUT. Text is trimmed and the date sent as "YYYY-MM-DD".
   static Map<String, dynamic> input(EmployeeInput input) => {
     'name': input.name.trim(),
     'email': input.email.trim(),

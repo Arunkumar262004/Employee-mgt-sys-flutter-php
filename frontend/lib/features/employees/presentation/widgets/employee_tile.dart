@@ -12,6 +12,13 @@ class HighlightColors {
 }
 
 /// One row in the employee list.
+///
+/// Layout:  [initials]  Name                         Active / Inactive
+///                      Designation · Department     [5+ yrs badge]
+///                      Joined 3 Apr 2017 · 9 yrs
+///
+/// Long-serving active employees ([Employee.isLongServingActive]) get a green
+/// background, a green left border and a badge (SPEC R-11, R-12).
 class EmployeeTile extends StatelessWidget {
   const EmployeeTile({
     super.key,
@@ -21,11 +28,14 @@ class EmployeeTile extends StatelessWidget {
   });
 
   final Employee employee;
+
+  /// The "5" in "more than 5 years", shown on the badge (from the API's meta).
   final int thresholdYears;
 
   /// Opens the edit form (SPEC R-22).
   final VoidCallback? onTap;
 
+  /// e.g. "3 Apr 2017".
   static final DateFormat _dateFormat = DateFormat('d MMM yyyy');
 
   @override
@@ -33,11 +43,14 @@ class EmployeeTile extends StatelessWidget {
     final theme = Theme.of(context);
     final highlighted = employee.isLongServingActive;
 
+    // Screen readers announce why a row is highlighted, because colour alone
+    // carries no meaning for them.
     return Semantics(
       label: highlighted
           ? '${employee.name}, active, more than $thresholdYears years of service'
           : null,
       child: Container(
+        // Tests find rows by this key to check the highlight colours.
         key: ValueKey('employee-tile-${employee.id}'),
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         decoration: BoxDecoration(
@@ -45,6 +58,8 @@ class EmployeeTile extends StatelessWidget {
               ? HighlightColors.background
               : theme.colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(12),
+          // Normal rows keep a transparent border of the same width, so text
+          // lines up whether or not a row is highlighted.
           border: Border(
             left: BorderSide(
               color: highlighted ? HighlightColors.accent : Colors.transparent,
@@ -103,12 +118,14 @@ class EmployeeTile extends StatelessWidget {
     );
   }
 
+  /// "Aarav Sharma" -> "AS"; "Madonna" -> "M". Used in the avatar.
   static String _initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
     return parts.take(2).map((p) => p[0].toUpperCase()).join();
   }
 }
 
+/// "Active" (grey) or "Inactive" (red) label at the right of a row.
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.isActive});
 
@@ -124,7 +141,8 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-/// Non-colour cue for highlighted rows (SPEC R-12).
+/// Green "5+ yrs" pill with an award icon. It shows the highlight without
+/// relying on colour, which helps colour-blind users (SPEC R-12).
 class _LongServiceBadge extends StatelessWidget {
   const _LongServiceBadge({required this.thresholdYears});
 

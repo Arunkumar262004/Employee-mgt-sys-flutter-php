@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../../domain/employee_page.dart';
 import 'employee_tile.dart';
 
-/// Totals (SPEC R-13, R-35) and colour legend (SPEC R-12).
+/// First item of the list: totals (SPEC R-13, R-35) and colour legend (SPEC R-12).
+///
+///   No filter:   "15 employees · 6 highlighted"
+///   Filtered:    "Showing 3 of 15 · 1 highlighted"
+///   Legend:      [green square] Active employees with more than 5 years of service
 class EmployeeSummaryHeader extends StatelessWidget {
   const EmployeeSummaryHeader({
     super.key,

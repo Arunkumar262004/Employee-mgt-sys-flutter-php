@@ -12,6 +12,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
+/**
+ * REST endpoints for employees (SPEC §5).
+ *
+ * The controller is kept thin:
+ *  - validation lives in Form Requests (EmployeeRequest, EmployeeIndexRequest);
+ *  - business rules (years of service, highlight, search) live in the Employee model;
+ *  - the JSON shape lives in EmployeeResource.
+ */
 class EmployeeController extends Controller
 {
     /**
@@ -23,16 +31,18 @@ class EmployeeController extends Controller
         $asOf = CarbonImmutable::today();
         $active = $request->activeFilter();
 
+        // Filters that can run in SQL: text search, department and status.
         $employees = Employee::query()
             ->search($request->search())
             ->inDepartment($request->department())
             ->when($active !== null, fn ($q) => $q->where('is_active', $active))
             ->orderBy('name')
-            ->orderBy('id')
+            ->orderBy('id') // tie-breaker so employees with the same name keep a stable order
             ->get();
 
-        // The "highlighted" filter reuses the model rule, so it can never disagree
-        // with is_long_serving_active (SPEC R-4, R-30).
+        // The "highlighted" filter runs in PHP and reuses the model rule, so it can
+        // never disagree with is_long_serving_active (SPEC R-4, R-30). The leap-day
+        // anniversary rule is hard to express portably in SQL, and the list is small.
         if ($request->highlightedOnly()) {
             $employees = $employees
                 ->filter(fn (Employee $e) => $e->isLongServingActive($asOf))
@@ -40,12 +50,14 @@ class EmployeeController extends Controller
         }
 
         return EmployeeResource::collection($employees)->additional([
+            // Summary for the client's header and filter chips (SPEC R-7).
             'meta' => [
-                'total' => Employee::query()->count(),
-                'matched' => $employees->count(),
+                'total' => Employee::query()->count(),       // all employees, ignoring filters
+                'matched' => $employees->count(),            // employees returned after filters
                 'long_serving_active' => $employees
                     ->filter(fn (Employee $e) => $e->isLongServingActive($asOf))
                     ->count(),
+                // Taken from ALL employees, so the department picker always lists every option.
                 'departments' => Employee::query()
                     ->distinct()
                     ->orderBy('department')

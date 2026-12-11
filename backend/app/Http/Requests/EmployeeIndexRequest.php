@@ -11,11 +11,18 @@ use Illuminate\Validation\Rule;
  */
 class EmployeeIndexRequest extends FormRequest
 {
+    /** No authentication in this exercise (SPEC §2): everyone may list employees. */
     public function authorize(): bool
     {
         return true;
     }
 
+    /**
+     * All parameters are optional. An invalid value (e.g. status=retired)
+     * produces a 422 JSON response automatically (SPEC R-31).
+     *
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         return [
@@ -26,6 +33,9 @@ class EmployeeIndexRequest extends FormRequest
         ];
     }
 
+    // ---- Typed accessors used by the controller --------------------------------
+
+    /** Free-text search term, or null when no search was given. */
     public function search(): ?string
     {
         return $this->validated('search');
@@ -41,11 +51,13 @@ class EmployeeIndexRequest extends FormRequest
         };
     }
 
+    /** Department to filter by (matched case-insensitively), or null for all. */
     public function department(): ?string
     {
         return $this->validated('department');
     }
 
+    /** True when only long-serving active employees should be returned. */
     public function highlightedOnly(): bool
     {
         return (bool) $this->validated('highlighted', false);

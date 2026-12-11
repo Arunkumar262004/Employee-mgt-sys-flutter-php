@@ -11,9 +11,18 @@ import 'employee_form_screen.dart';
 
 /// Lists employees with search/filters and highlights long-serving active ones
 /// (SPEC §6.1, §6.2). All data comes from [employeesProvider].
+///
+/// Structure:
+///   AppBar (title + refresh)
+///   ├─ EmployeeFilterBar   search box + chips; stays put while results reload
+///   └─ _Results            loading / error / empty / list
+///   FAB "Add employee"
 class EmployeeListScreen extends ConsumerWidget {
   const EmployeeListScreen({super.key});
 
+  /// Opens the add form (no [employee]) or the edit form, then shows the
+  /// confirmation it returns ("Employee added", ...) as a snackbar.
+  /// The list itself is refreshed by `EmployeeActions`, not here.
   static Future<void> openForm(
     BuildContext context, [
     Employee? employee,
@@ -36,6 +45,7 @@ class EmployeeListScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
+            // Invalidating makes Riverpod fetch again with the same filters.
             onPressed: () => ref.invalidate(employeesProvider),
           ),
         ],
@@ -47,6 +57,7 @@ class EmployeeListScreen extends ConsumerWidget {
         tooltip: 'Add employee',
       ),
       body: Center(
+        // Keeps rows readable on wide screens (web / desktop).
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: const Column(
@@ -69,6 +80,8 @@ class _Results extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(employeesProvider);
 
+    // Order matters: an error wins once loading has finished; with no data yet,
+    // show a spinner; otherwise show the data, even while it reloads.
     if (async.hasError && !async.isLoading) {
       return _ErrorView(
         message: '${async.error}',
@@ -82,6 +95,7 @@ class _Results extends ConsumerWidget {
     // Has data; may be reloading (filter change / refresh): keep showing it (R-34).
     return Column(
       children: [
+        // Fixed height, so the list doesn't jump when the bar appears or disappears.
         SizedBox(
           height: 3,
           child: async.isLoading
@@ -89,6 +103,8 @@ class _Results extends ConsumerWidget {
               : null,
         ),
         Expanded(
+          // Pull-to-refresh (R-15). Errors are ignored here: the provider
+          // already holds the error and _ErrorView shows it.
           child: RefreshIndicator(
             onRefresh: () => ref
                 .refresh(employeesProvider.future)
@@ -101,6 +117,8 @@ class _Results extends ConsumerWidget {
   }
 }
 
+/// The scrollable list: summary header followed by one [EmployeeTile] per
+/// employee, or an empty state when nothing is returned.
 class _EmployeeListView extends ConsumerWidget {
   const _EmployeeListView({required this.page});
 
@@ -111,7 +129,10 @@ class _EmployeeListView extends ConsumerWidget {
     final filter = ref.watch(employeeFilterProvider);
 
     if (page.employees.isEmpty) {
+      // Two different empty states: the database is empty, or the filters
+      // exclude everyone (then offer "Clear filters").
       final noData = page.total == 0;
+      // A ListView (not a Column), so pull-to-refresh still works when empty.
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -138,6 +159,8 @@ class _EmployeeListView extends ConsumerWidget {
       );
     }
 
+    // builder = rows are built lazily as they scroll into view.
+    // Item 0 is the summary header; items 1..n are employees.
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       // Bottom padding keeps the last row clear of the floating "Add employee" button.
@@ -158,6 +181,7 @@ class _EmployeeListView extends ConsumerWidget {
   }
 }
 
+/// Full-screen error with the API's message and a Retry button (R-14).
 class _ErrorView extends StatelessWidget {
   const _ErrorView({required this.message, required this.onRetry});
 
