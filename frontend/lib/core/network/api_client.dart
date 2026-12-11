@@ -23,7 +23,9 @@ class ApiClient {
   ApiClient({
     required this.baseUrl,
     http.Client? httpClient,
-    this.timeout = const Duration(seconds: 10),
+    // 75 s: Render's free plan sleeps when idle and the first request after
+    // that can take 30-60 s while the server wakes up.
+    this.timeout = const Duration(seconds: 75),
   }) : _http = httpClient ?? http.Client();
 
   /// e.g. `http://127.0.0.1:8000/api` (no trailing slash).
@@ -83,7 +85,10 @@ class ApiClient {
     try {
       response = await roundTrip().timeout(timeout);
     } on TimeoutException {
-      throw ApiException('The server at $baseUrl took too long to respond.');
+      throw ApiException(
+        'The server at $baseUrl took too long to respond. '
+        'If it was asleep it may be waking up: tap Retry in a moment.',
+      );
     } on Exception {
       // SocketException, ClientException, ...: the server could not be reached at all.
       throw ApiException(
