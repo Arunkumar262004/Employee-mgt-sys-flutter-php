@@ -1,0 +1,553 @@
+{
+  "info": {
+    "name": "Zylu Employee API",
+    "description": "REST API for the Zylu Employee Management exercise (Laravel). See SPEC.md §5 for the contract.\n\n**Variables** (collection → Variables):\n- `baseUrl`: the API root including `/api`. Default: the Render deployment. For local development use `http://127.0.0.1:8000/api`.\n- `employeeId`: set automatically by **Create employee**, then used by show / update / delete.\n\n**Run everything:** right-click the collection → *Run collection*. The CRUD folder creates a temporary employee (unique email per run) and deletes it at the end, so data is left unchanged.\n\nAll responses are JSON. Validation errors return `422` with `{ message, errors: { field: [..] } }`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://employee-mgt-sys-flutter-php.onrender.com/api", "type": "string" },
+    { "key": "employeeId", "value": "", "type": "string" },
+    { "key": "uniqueEmail", "value": "", "type": "string" }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after every request: every API response must be JSON (except 204).",
+          "if (pm.response.code !== 204) {",
+          "  pm.test('Response is JSON', () => pm.response.to.be.json);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check (/up)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/../up", "host": ["{{baseUrl}}"], "path": ["..", "up"] },
+            "description": "Laravel health route. 200 when the app boots. Not JSON (HTML page), so the JSON check is skipped here."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "List & filters",
+      "description": "GET /employees with optional query parameters: search, status (all|active|inactive), department, highlighted (1|0). Filters combine with AND (SPEC R-27 to R-31).",
+      "item": [
+        {
+          "name": "List all employees",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/employees", "host": ["{{baseUrl}}"], "path": ["employees"] },
+            "description": "All employees sorted by name, plus meta: total, matched, long_serving_active, departments, long_service_threshold_years, as_of."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has data array and meta', () => {",
+                  "  pm.expect(body.data).to.be.an('array');",
+                  "  pm.expect(body.meta).to.include.keys('total', 'matched', 'long_serving_active', 'departments', 'long_service_threshold_years', 'as_of');",
+                  "});",
+                  "pm.test('No filters: matched == total', () => pm.expect(body.meta.matched).to.eql(body.meta.total));",
+                  "pm.test('Sorted by name', () => {",
+                  "  const names = body.data.map(e => e.name);",
+                  "  pm.expect(names).to.eql([...names].sort((a, b) => a.localeCompare(b)));",
+                  "});",
+                  "pm.test('Highlight rule holds for every row (active AND > 5 years)', () => {",
+                  "  body.data.forEach(e => {",
+                  "    if (e.is_long_serving_active) {",
+                  "      pm.expect(e.is_active, e.name).to.be.true;",
+                  "      pm.expect(e.years_of_service, e.name).to.be.at.least(5);",
+                  "    }",
+                  "    if (!e.is_active) pm.expect(e.is_long_serving_active, e.name).to.be.false;",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search (name / email / designation / department)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?search=eng",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [{ "key": "search", "value": "eng", "description": "Case-insensitive 'contains'; % and _ are literal" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Every row contains the term in a searchable field', () => {",
+                  "  body.data.forEach(e => {",
+                  "    const text = [e.name, e.email, e.designation, e.department].join(' ').toLowerCase();",
+                  "    pm.expect(text).to.include('eng');",
+                  "  });",
+                  "});",
+                  "pm.test('meta.matched equals rows returned', () => pm.expect(body.meta.matched).to.eql(body.data.length));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Active only",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?status=active",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [{ "key": "status", "value": "active", "description": "all | active | inactive" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All rows active', () => pm.response.json().data.forEach(e => pm.expect(e.is_active).to.be.true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inactive only",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?status=inactive",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [{ "key": "status", "value": "inactive" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All rows inactive and none highlighted', () => pm.response.json().data.forEach(e => {",
+                  "  pm.expect(e.is_active).to.be.false;",
+                  "  pm.expect(e.is_long_serving_active).to.be.false;",
+                  "}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "By department",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?department=Engineering",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [{ "key": "department", "value": "Engineering", "description": "Exact match, case-insensitive. Options: meta.departments" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All rows in Engineering', () => pm.response.json().data.forEach(e => pm.expect(e.department.toLowerCase()).to.eql('engineering')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Highlighted only (active, > 5 years)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?highlighted=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [{ "key": "highlighted", "value": "1", "description": "1 = only the green rows" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Every row is highlighted', () => body.data.forEach(e => pm.expect(e.is_long_serving_active).to.be.true));",
+                  "pm.test('Highlighted count equals matched', () => pm.expect(body.meta.long_serving_active).to.eql(body.meta.matched));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Combined filters (AND)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?search=a&status=active&highlighted=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [
+                { "key": "search", "value": "a" },
+                { "key": "status", "value": "active" },
+                { "key": "highlighted", "value": "1" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Rows satisfy every filter', () => pm.response.json().data.forEach(e => {",
+                  "  pm.expect(e.is_active).to.be.true;",
+                  "  pm.expect(e.is_long_serving_active).to.be.true;",
+                  "}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid filter value → 422",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/employees?status=retired",
+              "host": ["{{baseUrl}}"],
+              "path": ["employees"],
+              "query": [{ "key": "status", "value": "retired" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error for status field', () => pm.expect(pm.response.json().errors).to.have.property('status'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CRUD (run in order)",
+      "description": "Creates a temporary employee, reads, updates and deletes it. The id is stored in {{employeeId}}.",
+      "item": [
+        {
+          "name": "Create employee",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Unique email per run, so the request never fails on 'email already taken'.",
+                  "pm.collectionVariables.set('uniqueEmail', `postman.${Date.now()}@zylu.example`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const e = pm.response.json().data;",
+                  "pm.test('Returns the new employee with derived fields', () => {",
+                  "  pm.expect(e.id).to.be.a('number');",
+                  "  pm.expect(e.name).to.eql('Postman Tester');",
+                  "  pm.expect(e.joining_date).to.eql('2019-01-10');",
+                  "  pm.expect(e).to.include.keys('years_of_service', 'is_long_serving_active');",
+                  "});",
+                  "pm.test('Joined 2019 and active → highlighted', () => pm.expect(e.is_long_serving_active).to.be.true);",
+                  "pm.collectionVariables.set('employeeId', e.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Tester\",\n  \"email\": \"{{uniqueEmail}}\",\n  \"designation\": \"QA Engineer\",\n  \"department\": \"Engineering\",\n  \"joining_date\": \"2019-01-10\",\n  \"is_active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/employees", "host": ["{{baseUrl}}"], "path": ["employees"] },
+            "description": "All fields required. joining_date = YYYY-MM-DD (not before 1950). email must be unique."
+          }
+        },
+        {
+          "name": "Get employee by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Same employee', () => pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get('employeeId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["employees", "{{employeeId}}"] }
+          }
+        },
+        {
+          "name": "Update employee (PUT, all fields)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json().data;",
+                  "pm.test('Fields replaced', () => {",
+                  "  pm.expect(e.designation).to.eql('Senior QA Engineer');",
+                  "  pm.expect(e.is_active).to.be.false;",
+                  "});",
+                  "pm.test('Now inactive → no longer highlighted', () => pm.expect(e.is_long_serving_active).to.be.false);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Tester\",\n  \"email\": \"{{uniqueEmail}}\",\n  \"designation\": \"Senior QA Engineer\",\n  \"department\": \"Engineering\",\n  \"joining_date\": \"2019-01-10\",\n  \"is_active\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["employees", "{{employeeId}}"] },
+            "description": "PUT replaces the record: every field is required. Keeping the employee's own email is allowed."
+          }
+        },
+        {
+          "name": "Partial update (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json().data;",
+                  "pm.test('Only is_active changed', () => {",
+                  "  pm.expect(e.is_active).to.be.true;",
+                  "  pm.expect(e.designation).to.eql('Senior QA Engineer');",
+                  "});",
+                  "pm.test('Active again → highlighted', () => pm.expect(e.is_long_serving_active).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["employees", "{{employeeId}}"] },
+            "description": "PATCH updates only the fields that are sent."
+          }
+        },
+        {
+          "name": "Delete employee",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["employees", "{{employeeId}}"] }
+          }
+        },
+        {
+          "name": "Get deleted employee → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('JSON error message', () => pm.expect(pm.response.json()).to.have.property('message'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["employees", "{{employeeId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Validation errors",
+      "description": "Examples of 422 responses: { message, errors: { field: [messages] } }.",
+      "item": [
+        {
+          "name": "Create with empty body → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Every field reported', () => pm.expect(pm.response.json().errors).to.include.keys('name', 'email', 'designation', 'department', 'joining_date', 'is_active'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/employees", "host": ["{{baseUrl}}"], "path": ["employees"] }
+          }
+        },
+        {
+          "name": "Create with invalid values → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Invalid fields reported', () => pm.expect(pm.response.json().errors).to.include.keys('email', 'joining_date', 'is_active'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bad Data\",\n  \"email\": \"not-an-email\",\n  \"designation\": \"QA\",\n  \"department\": \"Engineering\",\n  \"joining_date\": \"2021-02-30\",\n  \"is_active\": \"maybe\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/employees", "host": ["{{baseUrl}}"], "path": ["employees"] },
+            "description": "Invalid email, impossible date (30 Feb) and a non-boolean is_active."
+          }
+        },
+        {
+          "name": "Update unknown employee → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Nobody\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/employees/999999", "host": ["{{baseUrl}}"], "path": ["employees", "999999"] }
+          }
+        }
+      ]
+    }
+  ]
+}

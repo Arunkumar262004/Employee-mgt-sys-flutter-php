@@ -218,6 +218,27 @@ curl -X POST http://127.0.0.1:8000/api/employees -H "Content-Type: application/j
   -d '{"name":"Riya Sen","email":"riya.sen@zylu.example","designation":"QA Engineer","department":"Engineering","joining_date":"2020-01-15","is_active":true}'
 ```
 
+### Testing the API with Postman
+
+[`postman/Zylu-Employee-API.postman_collection.json`](postman/Zylu-Employee-API.postman_collection.json) has every
+endpoint, with test scripts on each request.
+
+1. In Postman: **Import** → select the file.
+2. The `baseUrl` collection variable points to the live Render API
+   (`https://employee-mgt-sys-flutter-php.onrender.com/api`). For a local backend, change it to
+   `http://127.0.0.1:8000/api`.
+3. Right-click the collection → **Run collection**.
+
+| Folder | What it checks |
+|---|---|
+| Health | `/up` returns 200 |
+| List & filters | list + `meta`, sort order, the highlight rule on every row, each filter, combined filters, `422` for a bad filter |
+| CRUD (run in order) | create (201, highlighted) → get → PUT (inactive → not highlighted) → PATCH → delete (204) → get again (404) |
+| Validation errors | `422` for an empty or invalid body, `404` for an unknown id |
+
+The CRUD folder uses a unique email on each run and deletes its employee at the end, so it leaves the data as it was.
+On Render's free plan the first request after a quiet period can take up to a minute while the API wakes up.
+
 ## The highlight rule
 
 `is_active` **and** today is strictly after the 5th anniversary of `joining_date`.
